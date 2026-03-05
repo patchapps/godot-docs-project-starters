@@ -10,6 +10,88 @@ signal hit
 @export var bounce_impulse = 16
 ## The downward acceleration when in the air, in meters per second.
 @export var fall_acceleration = 75
+## Maximum range of the phaser in meters.
+@export var phaser_range = 40.0
+## Time in seconds the phaser must lock on before destroying the target.
+@export var phaser_lock_time = 1.0
+
+## Number of simultaneous phaser locks.
+const PHASER_COUNT = 2
+
+var _phaser_targets: Array = []
+var _phaser_lock_timers: Array = []
+var _phaser_beam_cores: Array = []
+var _phaser_beam_glows: Array = []
+var _phaser_core_materials: Array = []
+var _phaser_glow_materials: Array = []
+
+# Per-phaser color configs: [core_albedo, core_emission, glow_albedo, glow_emission]
+var _phaser_colors = [
+	# Phaser 1: Red/orange
+	{
+		"core_albedo": Color(1.0, 0.6, 0.3, 1.0),
+		"core_emission": Color(1.0, 0.4, 0.15),
+		"glow_albedo": Color(1.0, 0.2, 0.05, 0.25),
+		"glow_emission": Color(1.0, 0.15, 0.05),
+	},
+	# Phaser 2: Green
+	{
+		"core_albedo": Color(0.3, 1.0, 0.4, 1.0),
+		"core_emission": Color(0.15, 1.0, 0.2),
+		"glow_albedo": Color(0.05, 1.0, 0.1, 0.25),
+		"glow_emission": Color(0.05, 1.0, 0.1),
+	},
+]
+
+
+func _ready():
+	for i in PHASER_COUNT:
+		var colors = _phaser_colors[i]
+
+		# Core beam — bright, thin, solid center.
+		var core_mat = StandardMaterial3D.new()
+		core_mat.albedo_color = colors["core_albedo"]
+		core_mat.emission_enabled = true
+		core_mat.emission = colors["core_emission"]
+		core_mat.emission_energy_multiplier = 8.0
+		core_mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+		core_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		core_mat.no_depth_test = true
+		_phaser_core_materials.append(core_mat)
+
+		var beam_core = MeshInstance3D.new()
+		beam_core.visible = false
+		var core_mesh = BoxMesh.new()
+		core_mesh.size = Vector3(0.08, 0.08, 1.0)
+		core_mesh.material = core_mat
+		beam_core.mesh = core_mesh
+		beam_core.top_level = true
+		add_child(beam_core)
+		_phaser_beam_cores.append(beam_core)
+
+		# Outer glow — wider, soft, transparent halo.
+		var glow_mat = StandardMaterial3D.new()
+		glow_mat.albedo_color = colors["glow_albedo"]
+		glow_mat.emission_enabled = true
+		glow_mat.emission = colors["glow_emission"]
+		glow_mat.emission_energy_multiplier = 4.0
+		glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow_mat.no_depth_test = true
+		_phaser_glow_materials.append(glow_mat)
+
+		var beam_glow = MeshInstance3D.new()
+		beam_glow.visible = false
+		var glow_mesh = BoxMesh.new()
+		glow_mesh.size = Vector3(0.35, 0.35, 1.0)
+		glow_mesh.material = glow_mat
+		beam_glow.mesh = glow_mesh
+		beam_glow.top_level = true
+		add_child(beam_glow)
+		_phaser_beam_glows.append(beam_glow)
+
+		_phaser_targets.append(null)
+		_phaser_lock_timers.append(0.0)
 
 
 func _physics_process(delta):
@@ -64,6 +146,9 @@ func _physics_process(delta):
 	# This makes the character follow a nice arc when jumping
 	rotation.x = PI / 6 * velocity.y / jump_impulse
 
+	# Phaser auto-targeting.
+	_update_phaser(delta)
+
 
 func die():
 	hit.emit()
@@ -72,3 +157,103 @@ func die():
 
 func _on_MobDetector_body_entered(_body):
 	die()
+
+
+func _find_nearest_mobs() -> Array:
+	var mobs = get_tree().get_nodes_in_group(&"mob")
+	# Build list of (distance, mob) pairs in range.
+	var candidates: Array = []
+	for mob in mobs:
+		var dist = global_position.distance_to(mob.global_position)
+		if dist < phaser_range:
+			candidates.append({"dist": dist, "mob": mob})
+	candidates.sort_custom(func(a, b): return a["dist"] < b["dist"])
+	var result: Array = []
+	for i in mini(PHASER_COUNT, candidates.size()):
+		result.append(candidates[i]["mob"])
+	return result
+
+
+func _update_phaser(delta: float):
+	var nearest_mobs = _find_nearest_mobs()
+
+	for i in PHASER_COUNT:
+		var target = nearest_mobs[i] if i < nearest_mobs.size() else null
+
+		if target == null or not is_instance_valid(target):
+			_phaser_targets[i] = null
+			_phaser_lock_timers[i] = 0.0
+			_phaser_beam_cores[i].visible = false
+			_phaser_beam_glows[i].visible = false
+			continue
+
+		# If we switched targets, reset the lock timer.
+		if target != _phaser_targets[i]:
+			_phaser_targets[i] = target
+			_phaser_lock_timers[i] = 0.0
+
+		_phaser_lock_timers[i] += delta
+
+		# Draw the beam from player to target.
+		var from = global_position + Vector3(0, 0.8, 0)
+		var to = target.global_position + Vector3(0, 0.5, 0)
+		var midpoint = (from + to) / 2.0
+		var dist = from.distance_to(to)
+		var direction = (to - from).normalized()
+
+		var beam_basis = Basis.IDENTITY
+		if direction.length() > 0.001:
+			beam_basis = Basis.looking_at(direction)
+
+		_phaser_beam_cores[i].visible = true
+		_phaser_beam_cores[i].global_position = midpoint
+		_phaser_beam_cores[i].scale = Vector3(1, 1, dist)
+		_phaser_beam_cores[i].global_basis = beam_basis
+
+		_phaser_beam_glows[i].visible = true
+		_phaser_beam_glows[i].global_position = midpoint
+		_phaser_beam_glows[i].scale = Vector3(1, 1, dist)
+		_phaser_beam_glows[i].global_basis = beam_basis
+
+		# Intensify beam as lock progress builds.
+		var lock_progress = clampf(_phaser_lock_timers[i] / phaser_lock_time, 0.0, 1.0)
+		var colors = _phaser_colors[i]
+
+		# Pulse effect — faster pulse as lock progresses.
+		var pulse_speed = lerpf(6.0, 20.0, lock_progress)
+		var pulse = 0.5 + 0.5 * sin(_phaser_lock_timers[i] * pulse_speed)
+
+		# Core gets brighter/whiter as lock builds, modulated by pulse.
+		var core_mat = _phaser_core_materials[i]
+		var core_energy = lerpf(4.0, 14.0, lock_progress)
+		core_mat.emission_energy_multiplier = lerpf(core_energy * 0.4, core_energy, pulse)
+		var ca: Color = colors["core_albedo"]
+		core_mat.albedo_color = Color(
+			ca.r, lerpf(ca.g, minf(ca.g + 0.3, 1.0), lock_progress),
+			lerpf(ca.b, minf(ca.b + 0.5, 1.0), lock_progress), 1.0)
+		var ce: Color = colors["core_emission"]
+		core_mat.emission = Color(
+			ce.r, lerpf(ce.g, minf(ce.g + 0.5, 1.0), lock_progress),
+			lerpf(ce.b, minf(ce.b + 0.4, 1.0), lock_progress))
+
+		# Core width pulses.
+		var core_width = lerpf(0.6, 1.0, pulse)
+		_phaser_beam_cores[i].scale = Vector3(core_width, core_width, dist)
+
+		# Glow gets wider and more intense, pulsing in and out.
+		var glow_base = lerpf(0.3, 0.6, lock_progress)
+		var glow_scale = lerpf(glow_base * 0.7, glow_base * 1.3, pulse)
+		_phaser_beam_glows[i].scale = Vector3(glow_scale / 0.35, glow_scale / 0.35, dist)
+		var glow_mat = _phaser_glow_materials[i]
+		var glow_energy = lerpf(2.0, 8.0, lock_progress)
+		glow_mat.emission_energy_multiplier = lerpf(glow_energy * 0.5, glow_energy, pulse)
+		var ga: Color = colors["glow_albedo"]
+		glow_mat.albedo_color = Color(ga.r, ga.g, ga.b, lerpf(0.1, 0.45, pulse * lock_progress))
+
+		# Destroy the mob once lock-on completes.
+		if _phaser_lock_timers[i] >= phaser_lock_time:
+			target.squash()
+			_phaser_targets[i] = null
+			_phaser_lock_timers[i] = 0.0
+			_phaser_beam_cores[i].visible = false
+			_phaser_beam_glows[i].visible = false

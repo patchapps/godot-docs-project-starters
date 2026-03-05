@@ -6,17 +6,27 @@
 [ext_resource type="Theme" uid="uid://c72x3y3mcpcig" path="res://ui_theme.tres" id="4_gnyca"]
 [ext_resource type="Script" uid="uid://bstu201ki3rdd" path="res://ScoreLabel.gd" id="6"]
 
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ground"]
+albedo_color = Color(0.06, 0.04, 0.1, 1)
+metallic = 0.3
+roughness = 0.7
+
 [sub_resource type="BoxShape3D" id="1"]
-size = Vector3(60, 2, 60)
+size = Vector3(120, 2, 120)
 
 [sub_resource type="BoxMesh" id="2"]
-size = Vector3(60, 2, 60)
+size = Vector3(120, 2, 120)
+material = SubResource("StandardMaterial3D_ground")
 
 [sub_resource type="WorldBoundaryShape3D" id="WorldBoundaryShape3D_i5n5q"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_m3njk"]
-sky_horizon_color = Color(0.64625, 0.65575, 0.67075, 1)
-ground_horizon_color = Color(0.64625, 0.65575, 0.67075, 1)
+sky_top_color = Color(0.02, 0.0, 0.06, 1)
+sky_horizon_color = Color(0.05, 0.0, 0.12, 1)
+sky_curve = 0.1
+ground_bottom_color = Color(0.01, 0.0, 0.03, 1)
+ground_horizon_color = Color(0.05, 0.0, 0.12, 1)
+ground_curve = 0.1
 
 [sub_resource type="Sky" id="Sky_yutuu"]
 sky_material = SubResource("ProceduralSkyMaterial_m3njk")
@@ -25,9 +35,16 @@ sky_material = SubResource("ProceduralSkyMaterial_m3njk")
 background_mode = 2
 sky = SubResource("Sky_yutuu")
 tonemap_mode = 4
+glow_enabled = true
+glow_intensity = 0.6
+glow_strength = 0.8
+glow_bloom = 0.3
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cr5ed"]
-albedo_color = Color(0.635294, 0.211765, 0.0235294, 1)
+albedo_color = Color(0.2, 0.08, 0.25, 1)
+emission_enabled = true
+emission = Color(0.15, 0.05, 0.2, 1)
+emission_energy_multiplier = 0.5
 
 [sub_resource type="CylinderMesh" id="3"]
 material = SubResource("StandardMaterial3D_cr5ed")
@@ -36,7 +53,7 @@ rings = 1
 
 [sub_resource type="Curve3D" id="5"]
 _data = {
-"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 14, 0, -15, 0, 0, 0, 0, 0, 0, -13, 0, -15, 0, 0, 0, 0, 0, 0, -13, 0, 16, 0, 0, 0, 0, 0, 0, 14, 0, 16, 0, 0, 0, 0, 0, 0, 14, 0, -15),
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 28, 0, -30, 0, 0, 0, 0, 0, 0, -26, 0, -30, 0, 0, 0, 0, 0, 0, -26, 0, 32, 0, 0, 0, 0, 0, 0, 28, 0, 32, 0, 0, 0, 0, 0, 0, 28, 0, -30),
 "tilts": PackedFloat32Array(0, 0, 0, 0, 0)
 }
 point_count = 5
@@ -61,24 +78,24 @@ editor_description = "These invisible walls are used to prevent the player from 
 
 These walls use WorldBoundaryShape3D collision shapes, which are infinitely large planes
 (even though they look finite in the editor)."
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 10)
 collision_layer = 4
 collision_mask = 0
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Walls" unique_id=32243725]
-transform = Transform3D(1, 0, 0, 0, 1.31134e-07, 1, 0, -1, 1.31134e-07, 0, 10, 11)
+transform = Transform3D(1, 0, 0, 0, 1.31134e-07, 1, 0, -1, 1.31134e-07, 0, 10, 22)
 shape = SubResource("WorldBoundaryShape3D_i5n5q")
 
 [node name="CollisionShape3D2" type="CollisionShape3D" parent="Walls" unique_id=664593385]
-transform = Transform3D(-4.37114e-08, 1, -1.31134e-07, 0, 1.31134e-07, 1, 1, 4.37114e-08, -5.73206e-15, -13, 10, -4.76837e-07)
+transform = Transform3D(-4.37114e-08, 1, -1.31134e-07, 0, 1.31134e-07, 1, 1, 4.37114e-08, -5.73206e-15, -26, 10, -4.76837e-07)
 shape = SubResource("WorldBoundaryShape3D_i5n5q")
 
 [node name="CollisionShape3D3" type="CollisionShape3D" parent="Walls" unique_id=132581995]
-transform = Transform3D(4.37114e-08, -1, 2.18557e-07, 3.82137e-15, -2.18557e-07, -1, 1, 4.37114e-08, -5.73206e-15, 14, 10, -4.76837e-07)
+transform = Transform3D(4.37114e-08, -1, 2.18557e-07, 3.82137e-15, -2.18557e-07, -1, 1, 4.37114e-08, -5.73206e-15, 28, 10, -4.76837e-07)
 shape = SubResource("WorldBoundaryShape3D_i5n5q")
 
 [node name="CollisionShape3D4" type="CollisionShape3D" parent="Walls" unique_id=1138066146]
-transform = Transform3D(1, 5.96046e-08, -1.42109e-14, 3.82137e-15, -2.18557e-07, -1, -5.96046e-08, 1, -2.18557e-07, 9.53674e-07, 10, -20)
+transform = Transform3D(1, 5.96046e-08, -1.42109e-14, 3.82137e-15, -2.18557e-07, -1, -5.96046e-08, 1, -2.18557e-07, 9.53674e-07, 10, -40)
 shape = SubResource("WorldBoundaryShape3D_i5n5q")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=272639454]
@@ -88,7 +105,7 @@ shadow_bias = 0.04
 shadow_blur = 1.5
 directional_shadow_mode = 0
 directional_shadow_fade_start = 1.0
-directional_shadow_max_distance = 40.0
+directional_shadow_max_distance = 80.0
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1297429196]
 environment = SubResource("Environment_0tcge")
@@ -99,29 +116,29 @@ environment = SubResource("Environment_0tcge")
 transform = Transform3D(1, 0, 0, 0, 0.707107, 0.707107, 0, -0.707107, 0.707107, 0.183514, 0, 0)
 
 [node name="Camera" type="Camera3D" parent="CameraPivot" unique_id=1639545054]
-transform = Transform3D(1, 0, 0, 0, 1, -2.98023e-08, 0, 2.98023e-08, 1, 0, 9.53674e-07, 19)
+transform = Transform3D(1, 0, 0, 0, 1, -2.98023e-08, 0, 2.98023e-08, 1, 0, 9.53674e-07, 38)
 projection = 1
 fov = 48.6
-size = 24.0
-far = 40.0
+size = 48.0
+far = 80.0
 
 [node name="Cylinders" type="Node3D" parent="." unique_id=1795321286]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 0, 0)
 
 [node name="MeshInstance" type="MeshInstance3D" parent="Cylinders" unique_id=1426849890]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1, -15)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 1, -30)
 mesh = SubResource("3")
 
 [node name="MeshInstance3" type="MeshInstance3D" parent="Cylinders" unique_id=127860795]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -21, 1, -15)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -42, 1, -30)
 mesh = SubResource("3")
 
 [node name="MeshInstance2" type="MeshInstance3D" parent="Cylinders" unique_id=2145697031]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -21, 1, 16)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -42, 1, 32)
 mesh = SubResource("3")
 
 [node name="MeshInstance4" type="MeshInstance3D" parent="Cylinders" unique_id=1108538867]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1, 16)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 1, 32)
 mesh = SubResource("3")
 
 [node name="SpawnPath" type="Path3D" parent="." unique_id=936764489]
