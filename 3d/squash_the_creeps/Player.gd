@@ -15,9 +15,13 @@ signal hit
 ## Time in seconds the phaser must lock on before destroying the target.
 @export var phaser_lock_time = 1.0
 
-## Number of simultaneous phaser locks.
-const PHASER_COUNT = 2
+## Maximum number of phasers (unlocked by kills).
+const MAX_PHASERS = 5
+## Kills needed for phaser N = N * KILLS_PER_PHASER_BASE (3, 6, 9, 12, 15 then reset).
+const KILLS_PER_PHASER_BASE = 3
 
+var _active_phasers: int = 1
+var _phaser_kill_count: int = 0
 var _phaser_targets: Array = []
 var _phaser_lock_timers: Array = []
 var _phaser_beam_cores: Array = []
@@ -25,28 +29,17 @@ var _phaser_beam_glows: Array = []
 var _phaser_core_materials: Array = []
 var _phaser_glow_materials: Array = []
 
-# Per-phaser color configs: [core_albedo, core_emission, glow_albedo, glow_emission]
-var _phaser_colors = [
-	# Phaser 1: Red/orange
-	{
-		"core_albedo": Color(1.0, 0.6, 0.3, 1.0),
-		"core_emission": Color(1.0, 0.4, 0.15),
-		"glow_albedo": Color(1.0, 0.2, 0.05, 0.25),
-		"glow_emission": Color(1.0, 0.15, 0.05),
-	},
-	# Phaser 2: Green
-	{
-		"core_albedo": Color(0.3, 1.0, 0.4, 1.0),
-		"core_emission": Color(0.15, 1.0, 0.2),
-		"glow_albedo": Color(0.05, 1.0, 0.1, 0.25),
-		"glow_emission": Color(0.05, 1.0, 0.1),
-	},
-]
+var _phaser_color = {
+	"core_albedo": Color(1.0, 0.6, 0.3, 1.0),
+	"core_emission": Color(1.0, 0.4, 0.15),
+	"glow_albedo": Color(1.0, 0.2, 0.05, 0.25),
+	"glow_emission": Color(1.0, 0.15, 0.05),
+}
 
 
 func _ready():
-	for i in PHASER_COUNT:
-		var colors = _phaser_colors[i]
+	for i in MAX_PHASERS:
+		var colors = _phaser_color
 
 		# Core beam — bright, thin, solid center.
 		var core_mat = StandardMaterial3D.new()
@@ -138,6 +131,7 @@ func _physics_process(delta):
 			var mob = collision.get_collider()
 			if Vector3.UP.dot(collision.get_normal()) > 0.1:
 				mob.squash()
+				add_phaser_kill()
 				velocity.y = bounce_impulse
 				# Prevent this block from running more than once,
 				# which would award the player more than 1 point for squashing a single mob.
@@ -159,9 +153,17 @@ func _on_MobDetector_body_entered(_body):
 	die()
 
 
+func add_phaser_kill():
+	_phaser_kill_count += 1
+	# Thresholds: 3 kills → 2 phasers, 6 → 3, 9 → 4, 12 → 5, then reset.
+	# Total cycle length = 3 * MAX_PHASERS (15 kills), then back to 1.
+	var cycle_length = KILLS_PER_PHASER_BASE * MAX_PHASERS
+	var kills_in_cycle = _phaser_kill_count % cycle_length
+	_active_phasers = kills_in_cycle / KILLS_PER_PHASER_BASE + 1
+
+
 func _find_nearest_mobs() -> Array:
 	var mobs = get_tree().get_nodes_in_group(&"mob")
-	# Build list of (distance, mob) pairs in range.
 	var candidates: Array = []
 	for mob in mobs:
 		var dist = global_position.distance_to(mob.global_position)
@@ -169,7 +171,7 @@ func _find_nearest_mobs() -> Array:
 			candidates.append({"dist": dist, "mob": mob})
 	candidates.sort_custom(func(a, b): return a["dist"] < b["dist"])
 	var result: Array = []
-	for i in mini(PHASER_COUNT, candidates.size()):
+	for i in mini(_active_phasers, candidates.size()):
 		result.append(candidates[i]["mob"])
 	return result
 
@@ -177,7 +179,16 @@ func _find_nearest_mobs() -> Array:
 func _update_phaser(delta: float):
 	var nearest_mobs = _find_nearest_mobs()
 
-	for i in PHASER_COUNT:
+	for i in MAX_PHASERS:
+		# Only phasers below _active_phasers can fire; hide the rest.
+		if i >= _active_phasers:
+			if _phaser_beam_cores[i].visible:
+				_phaser_targets[i] = null
+				_phaser_lock_timers[i] = 0.0
+				_phaser_beam_cores[i].visible = false
+				_phaser_beam_glows[i].visible = false
+			continue
+
 		var target = nearest_mobs[i] if i < nearest_mobs.size() else null
 
 		if target == null or not is_instance_valid(target):
@@ -217,7 +228,7 @@ func _update_phaser(delta: float):
 
 		# Intensify beam as lock progress builds.
 		var lock_progress = clampf(_phaser_lock_timers[i] / phaser_lock_time, 0.0, 1.0)
-		var colors = _phaser_colors[i]
+		var colors = _phaser_color
 
 		# Pulse effect — faster pulse as lock progresses.
 		var pulse_speed = lerpf(6.0, 20.0, lock_progress)
@@ -253,6 +264,7 @@ func _update_phaser(delta: float):
 		# Destroy the mob once lock-on completes.
 		if _phaser_lock_timers[i] >= phaser_lock_time:
 			target.squash()
+			add_phaser_kill()
 			_phaser_targets[i] = null
 			_phaser_lock_timers[i] = 0.0
 			_phaser_beam_cores[i].visible = false
